@@ -253,7 +253,9 @@ Three ready-to-import templates for common architectures:
 
 | Doc | What it covers |
 |-----|---------------|
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Day-to-day contributor workflow: single-service runs, debugging, testing |
 | [docs/LOCAL_DEMO.md](docs/LOCAL_DEMO.md) | Running locally and demo walkthrough |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues and workarounds (incl. Docker/macOS SIGSEGV) |
 | [docs/SERVICE_MAP.md](docs/SERVICE_MAP.md) | service-map.yaml format + auth patterns |
 | [docs/CODE_INDEXER.md](docs/CODE_INDEXER.md) | Git repo integration for code-level RCA |
 | [docs/SECRETS.md](docs/SECRETS.md) | Production secrets management |
@@ -282,9 +284,24 @@ If FaultIQ has saved you debugging time, consider buying me a coffee — it help
 
 ---
 
+## Known Issues
+
+> **⚠️ Docker/macOS: rca-ranker SIGSEGV.** The RCA ranker can crash on
+> startup with `SIGSEGV` in the Go runtime's network polling layer under
+> Docker on macOS. The workaround —
+> `GODEBUG=mptcpEnabled=0,asyncpreemptoff=1` — is already set on the
+> `rca-ranker` service in `docker-compose.yml`, so `docker compose up`
+> should work as-is; if you run the ranker outside compose, set that
+> env var yourself. Detection and the graph UI work without the ranker
+> (incidents fall back to a default confidence), so this is non-blocking
+> for the demo. Details: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+
+---
+
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). We welcome bug reports, feature requests, SOP playbook improvements, and pull requests.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules and
+[DEVELOPMENT.md](DEVELOPMENT.md) for the day-to-day workflow. We welcome bug reports, feature requests, SOP playbook improvements, and pull requests.
 
 ## Security
 

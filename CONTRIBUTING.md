@@ -2,6 +2,8 @@
 
 Thank you for your interest in contributing! FaultIQ is a graph-based fault analysis and automated remediation platform for distributed systems.
 
+For the day-to-day workflow — running a single service, debugging a signal end to end, adding a signal source / SOP phase / graph algorithm, and the testing strategy — see [DEVELOPMENT.md](DEVELOPMENT.md). This file covers the contribution rules.
+
 ## Ways to Contribute
 
 - **Bug reports** — open a GitHub issue with reproduction steps

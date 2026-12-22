@@ -17,7 +17,19 @@
 
 **Impact**: ⚠️ **Non-blocking for MVP demo** — Incident detection and graph visualization work perfectly without RCA service.
 
-**Workaround**: Use default confidence score (0.8) for incidents without RCA Ranker ranking service.
+**Workaround**: Set `GODEBUG=mptcpEnabled=0,asyncpreemptoff=1` on the
+rca-ranker process. This disables MPTCP and async preemption, the two Go
+runtime paths implicated in the netpoll crash under Docker/macOS. It is
+already set on the `rca-ranker` service in `docker-compose.yml`, so a
+plain `docker compose up` carries the workaround; set it manually only
+when running the ranker outside compose:
+
+```bash
+cd services/rca-ranker && GODEBUG=mptcpEnabled=0,asyncpreemptoff=1 go run .
+```
+
+If the ranker is down anyway, incidents fall back to a default
+confidence score (0.8), so detection and the demo keep working.
 
 ---
 
