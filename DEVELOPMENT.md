@@ -189,8 +189,9 @@ edges). New algorithms should be pure functions over `*Graph` +
 reverse edges — no Redis/Postgres — so they are unit-testable like the
 existing ones in `detection_test.go` / `detection_coverage_test.go`.
 Watch the two conventions: healthy (`2xx`) nodes prune their subtree
-except at depth 0, and edge weight is `1 - successRatio` (unreliable
-edges are *cheaper* = more suspicious).
+except at depth 0, and weighted-traversal edge cost is the edge's
+`successRatio` (unreliable edges are *cheaper* to traverse = more
+suspicious, so their callers rank first).
 
 ### Adding a service
 
