@@ -123,7 +123,7 @@ func (pq *priorityQueue) Pop() interface{} {
 }
 
 // DetectSuspectsWeighted runs Dijkstra backwards from the impacted services,
-// weighting edges by (1 - successRatio) so that unreliable edges are "cheaper"
+// weighting edges by successRatio so that unreliable edges are "cheaper"
 // to traverse (more suspicious). Returns suspect node IDs sorted by ascending
 // cost (index 0 = most suspicious root cause).
 func DetectSuspectsWeighted(g *Graph, reverseEdges map[string][]string, impacted []string, maxDepth int) []string {
@@ -155,14 +155,20 @@ func DetectSuspectsWeighted(g *Graph, reverseEdges map[string][]string, impacted
             continue
         }
         for _, caller := range reverseEdges[item.node] {
-            // Edge weight: unreliable edges (low successRatio) are cheap to traverse
+            // Edge weight: unreliable edges (low successRatio) are cheap
+            // to traverse, so their callers rank most suspicious. The
+            // weight is the success ratio itself: an always-failing edge
+            // costs ~0, a perfectly healthy one costs 1.
             edgeWeight := 0.5 // default when no edge details available
             edgeKey := caller + "->" + item.node
             if g.EdgeDetails != nil {
                 if ed, ok := g.EdgeDetails[edgeKey]; ok && ed != nil {
-                    edgeWeight = 1.0 - ed.SuccessRatio // 0=perfectly healthy, 1=always failing
+                    edgeWeight = ed.SuccessRatio
                     if edgeWeight < 0.01 {
                         edgeWeight = 0.01 // avoid zero-weight loops
+                    }
+                    if edgeWeight > 1.0 {
+                        edgeWeight = 1.0 // clamp out-of-range ratios
                     }
                 }
             }
