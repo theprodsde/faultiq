@@ -1067,6 +1067,24 @@ const (
 // Set to 0.35 so CONFIRMED is reachable after ~5 evidence signals.
 const confidenceThreshold = 0.35
 
+// nextEvidencePhase is the pure SOP transition rule driven by accumulating
+// evidence: DETECTING narrows as soon as evidence arrives, and NARROWING
+// confirms once the top candidate clears the confidence threshold. Later
+// phases (TRIAGING onward) are driven by SOP execution, not evidence, so
+// they never auto-advance here. Keeping the rule pure makes the state
+// machine unit-testable without Postgres or Redis.
+func nextEvidencePhase(current Phase, bestScore float64, bestNodeID string) (Phase, bool) {
+    switch current {
+    case PhaseDetecting:
+        return PhaseNarrowing, true
+    case PhaseNarrowing:
+        if bestScore >= confidenceThreshold && bestNodeID != "" {
+            return PhaseConfirmed, true
+        }
+    }
+    return current, false
+}
+
 // decayEvidence applies exponential decay to signal timestamps.
 // Recent signals count more; signals older than 30 min contribute ~5%.
 // λ = 0.1 per minute → half-life ≈ 7 minutes
@@ -1080,6 +1098,9 @@ func decayEvidence(signals []map[string]interface{}) float64 {
     for _, sig := range signals {
         if ts, ok := sig["timestamp"].(float64); ok {
             ageMinutes := (now - ts/1000) / 60.0 // timestamp is milliseconds
+            if ageMinutes < 0 {
+                ageMinutes = 0 // clock skew: a future signal is fresh, not super-fresh
+            }
             total += math.Exp(-lambda * ageMinutes)
         } else {
             total += 0.5 // unknown age gets half credit
@@ -1310,10 +1331,12 @@ func (d *Detector) accumulateEvidence(ctx context.Context, incidentID string, s 
     switch currentPhase {
     case PhaseDetecting:
         // Immediately advance to NARROWING when evidence starts accumulating
-        d.advancePhase(ctx, incidentID, projectID, tenantID, PhaseDetecting, PhaseNarrowing)
+        if to, ok := nextEvidencePhase(currentPhase, bestScore, bestNodeID); ok {
+            d.advancePhase(ctx, incidentID, projectID, tenantID, currentPhase, to)
+        }
     case PhaseNarrowing:
         // Advance to CONFIRMED once top candidate confidence exceeds threshold
-        if bestScore >= confidenceThreshold && bestNodeID != "" {
+        if _, ok := nextEvidencePhase(currentPhase, bestScore, bestNodeID); ok {
             // Log full score breakdown — the reasoning behind CONFIRMED
             reasoningLog(map[string]interface{}{
                 "event":          "root_cause_confirmed",

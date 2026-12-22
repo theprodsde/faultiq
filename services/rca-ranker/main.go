@@ -112,7 +112,12 @@ func rankHandler(w http.ResponseWriter, r *http.Request) {
 
     // Sort by confidence descending
     sort.Slice(candidates, func(i, j int) bool {
-        return candidates[i].Confidence > candidates[j].Confidence
+        if candidates[i].Confidence != candidates[j].Confidence {
+            return candidates[i].Confidence > candidates[j].Confidence
+        }
+        // Candidates come from a map, so tied scores need a stable
+        // tie-break or the reported root cause flips between calls.
+        return candidates[i].Service < candidates[j].Service
     })
 
     // Assign ranks

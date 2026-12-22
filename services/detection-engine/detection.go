@@ -32,6 +32,9 @@ type Graph struct {
 // propagates errors upstream through reverse edges (who calls the failing service).
 // reverseEdges must be precomputed by the caller (e.g. via GraphCache.GetWithReverse).
 func DetectSuspects(g *Graph, impacted []string, maxDepth int, reverseEdges map[string][]string) []string {
+    if g == nil {
+        return nil
+    }
     suspects := make(map[string]struct{})
     visited := make(map[string]int)
     q := list.New()
@@ -124,6 +127,9 @@ func (pq *priorityQueue) Pop() interface{} {
 // to traverse (more suspicious). Returns suspect node IDs sorted by ascending
 // cost (index 0 = most suspicious root cause).
 func DetectSuspectsWeighted(g *Graph, reverseEdges map[string][]string, impacted []string, maxDepth int) []string {
+    if g == nil {
+        return nil
+    }
     dist := make(map[string]float64)
     for _, id := range impacted {
         dist[id] = 0
