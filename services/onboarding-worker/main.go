@@ -470,14 +470,38 @@ func graphIsEmpty(ctx context.Context, graphManagerURL string) (bool, error) {
 // bootstrapDemoGraph enqueues one service-map job when the graph is empty.
 // It backs off and retries because graph-manager may still be starting, and
 // exits as soon as a graph exists so a real stack is never re-seeded.
+// jobEnqueuer pushes one serialized onboarding job onto the queue.
+// It is a seam so bootstrap behaviour can be tested without Redis.
+type jobEnqueuer func(ctx context.Context, payload string) error
+
 func bootstrapDemoGraph(ctx context.Context, rdb *redis.Client, graphManagerURL, serviceMapFile string) {
+	enqueue := func(ctx context.Context, payload string) error {
+		return rdb.LPush(ctx, "onboarding_jobs", payload).Err()
+	}
+	bootstrapDemoGraphWith(ctx, enqueue, graphManagerURL, serviceMapFile, 3*time.Second, 20)
+}
+
+// bootstrapJobPayload builds the service-map job the bootstrap enqueues.
+// project_id is empty on purpose: processJob then builds every project
+// in the service map.
+func bootstrapJobPayload(serviceMapFile string) (string, string) {
+	jobID := fmt.Sprintf("bootstrap-%d", time.Now().UnixNano())
+	job, _ := json.Marshal(map[string]interface{}{
+		"job_id":     jobID,
+		"project_id": "",
+		"mode":       "service-map",
+		"sources":    map[string]interface{}{"serviceMapFile": serviceMapFile},
+	})
+	return jobID, string(job)
+}
+
+func bootstrapDemoGraphWith(ctx context.Context, enqueue jobEnqueuer, graphManagerURL, serviceMapFile string, delay time.Duration, maxAttempts int) {
 	if _, err := os.Stat(serviceMapFile); err != nil {
 		log.Printf("onboarding: bootstrap skipped, no service map at %s", serviceMapFile)
 		return
 	}
 
-	delay := 3 * time.Second
-	for attempt := 1; attempt <= 20; attempt++ {
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		select {
 		case <-ctx.Done():
 			return
@@ -494,15 +518,8 @@ func bootstrapDemoGraph(ctx context.Context, rdb *redis.Client, graphManagerURL,
 			return
 		}
 
-		// project_id empty → processJob builds every project in the service map.
-		jobID := fmt.Sprintf("bootstrap-%d", time.Now().UnixNano())
-		job, _ := json.Marshal(map[string]interface{}{
-			"job_id":     jobID,
-			"project_id": "",
-			"mode":       "service-map",
-			"sources":    map[string]interface{}{"serviceMapFile": serviceMapFile},
-		})
-		if err := rdb.LPush(ctx, "onboarding_jobs", string(job)).Err(); err != nil {
+		jobID, job := bootstrapJobPayload(serviceMapFile)
+		if err := enqueue(ctx, job); err != nil {
 			log.Printf("onboarding: bootstrap enqueue failed (attempt %d): %v", attempt, err)
 			continue
 		}
